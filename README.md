@@ -119,7 +119,9 @@ Geolocation: by default the server downloads the GeoLite databases from pkgs.net
 
 The part also sets the entrypoints' `respondingTimeouts` to `0s` (as defaults): signal and management are long-lived gRPC streams, and Traefik 3's 60 s `readTimeout` would cut them every minute.
 
-Routers (prefix `traefik.name`, default `netbird`): `-grpc` (signal and management gRPC, h2c to the backend), `-relay` (`/relay`, `/ws-proxy/`), `-api` (`/api/`), `-oauth2` (the IdP), `-setup` (403 for `/api/setup`) and `-dashboard` (everything else, only with `dashboardUrl`). `middlewares.all` comes first in every chain, then the router's group (`grpc`, `relay`, `api`, `login`, `dashboard`); the middlewares themselves are yours to define.
+Routers (prefix `traefik.name`, default `netbird`): `-grpc` (signal and management gRPC, h2c to the backend), `-relay` (`/relay`, `/ws-proxy/`), `-api` (`/api/`), `-oauth2` (the IdP), `-oauth2-meta` (its public discovery document and signing keys, `/oauth2/.well-known/` and `/oauth2/keys`), `-setup` (403 for `/api/setup`) and `-dashboard` (everything else, only with `dashboardUrl`). `middlewares.all` comes first in every chain, then the router's group (`grpc`, `relay`, `api`, `login`, `discovery`, `dashboard`); the middlewares themselves are yours to define.
+
+Keep rate limits off `discovery`: `netbird-server` fetches the discovery document itself, through the public name, on every authentication-URL request of the reverse proxy (it does not cache it), so a limit there answers its own server with 429 and the proxy's login fails with "authentication infrastructure error".
 
 Traefik serves no files, so the dashboard needs a file server. With nixpkgs' dashboard module and Caddy on loopback:
 

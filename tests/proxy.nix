@@ -68,7 +68,12 @@ pkgs.testers.runNixOSTest {
             auth.issuer = "https://mesh.test:8443/oauth2";
             disableAnonymousMetrics = true;
           };
-          traefik.enable = true;
+          traefik = {
+            enable = true;
+            # A tight limit on the IdP, so the test can tell that the
+            # discovery router stays out of it.
+            middlewares.login = [ "test-login-limit" ];
+          };
         };
 
         services.traefik = {
@@ -76,6 +81,11 @@ pkgs.testers.runNixOSTest {
           staticConfigOptions.entryPoints.websecure.address = ":8443";
           # For the diagnostics when the client cannot log in.
           staticConfigOptions.accessLog = { };
+          dynamicConfigOptions.http.middlewares.test-login-limit.rateLimit = {
+            average = 1;
+            period = "1s";
+            burst = 5;
+          };
           dynamicConfigOptions.tls.certificates = [
             {
               certFile = "${certs}/mesh.crt";
@@ -172,6 +182,19 @@ pkgs.testers.runNixOSTest {
         # The rendered configuration carries the secrets, readable only by the service.
         server.succeed("grep -q relay-secret-for-the-test /run/netbird-server/config.json")
         server.succeed("test $(stat -c %a /run/netbird-server) = 700")
+
+    with subtest("IdP discovery and keys bypass the login rate limit"):
+        def codes(path, count=30):
+            out = client.succeed(
+                f"for i in $(seq {count}); do curl -s -o /dev/null -w '%{{http_code}}\\n' https://mesh.test:8443{path}; done"
+            )
+            return out.split()
+        for path in ("/oauth2/.well-known/openid-configuration", "/oauth2/keys"):
+            got = codes(path)
+            assert set(got) == {"200"}, (path, got)
+        # Other IdP paths stay behind the limit.
+        got = codes("/oauth2/auth")
+        assert "429" in got, got
 
     with subtest("owner setup is blocked through Traefik, open on the server's port"):
         client.succeed("test $(curl -s -o /dev/null -w '%{http_code}' -X POST https://mesh.test:8443/api/setup) = 403")

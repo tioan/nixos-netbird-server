@@ -77,6 +77,7 @@ in
       relay = middlewareGroup "the relay and WebSocket proxy router";
       api = middlewareGroup "the REST API router";
       login = middlewareGroup "the IdP router (/oauth2/)";
+      discovery = middlewareGroup "the IdP's public metadata router (/oauth2/.well-known/, /oauth2/keys)";
       dashboard = middlewareGroup "the dashboard router";
     };
   };
@@ -132,6 +133,17 @@ in
                 rule = "Host(`${cfg.domain}`) && PathPrefix(`/oauth2/`)";
                 priority = 70;
                 middlewares = tcfg.middlewares.login;
+                service = n "api";
+              };
+              # The IdP's discovery document and signing keys: public, and
+              # fetched by netbird-server itself through the public name -
+              # on every authentication-URL request of the reverse proxy,
+              # without a cache - so a rate limit in `login` would answer
+              # its own server with 429 ("failed to create OIDC provider").
+              ${n "oauth2-meta"} = {
+                rule = "Host(`${cfg.domain}`) && (PathPrefix(`/oauth2/.well-known/`) || Path(`/oauth2/keys`))";
+                priority = 75;
+                middlewares = tcfg.middlewares.discovery;
                 service = n "api";
               };
             }
