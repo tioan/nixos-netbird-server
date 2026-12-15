@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 – 2026-12-15
+
+- Traefik part: new router `<name>-oauth2-meta` for the IdP's discovery document and signing keys (`/oauth2/.well-known/`, `/oauth2/keys`, priority 75), with its own middleware group `traefik.middlewares.discovery` (empty by default). netbird-server fetches the discovery document itself through the public name on every authentication-URL request of the reverse proxy, so a rate limit in `login` answered it with 429 and the proxy's login failed. Keep rate limits off `discovery`.
+
 ## v0.1.0 – 2026-12-01
 
 First release.
