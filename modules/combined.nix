@@ -54,8 +54,31 @@ let
 
   settingsFile = json.generate "netbird-server.json" cfg.settings;
 
+  # netbird-server drops an entry that Go's netip.ParsePrefix rejects without
+  # a word, and with none left it trusts every client's X-Forwarded-For. So:
+  # CIDRs with an explicit prefix length and no leading zeros. Idea from
+  # NetworkBocian/nixos-netbird-combined.
+  isCidr =
+    s:
+    let
+      number = "(0|[1-9][0-9]{0,2})";
+      v4 = builtins.match "${number}[.]${number}[.]${number}[.]${number}/${number}" s;
+      v6 = builtins.tryEval (builtins.deepSeq (lib.network.ipv6.fromString s) true);
+    in
+    if v4 != null then
+      lib.all (n: lib.toInt n <= 255) (lib.init v4) && lib.toInt (lib.last v4) <= 32
+    else
+      builtins.match ".*:.*/${number}" s != null && v6.success;
+  reverseProxy = cfg.settings.server.reverseProxy;
+  badProxies = lib.filter (p: !isCidr p) (
+    lib.unique (reverseProxy.trustedHTTPProxies ++ reverseProxy.trustedPeers)
+  );
+
   # render <credentials dir> <output>: the settings with every secret set
   # from <credentials dir>/<credential name>, one trailing newline dropped.
+  # An empty file is an error: with an empty store key netbird-server would
+  # generate a new one at every start, and what the old one encrypted could
+  # not be read any more.
   render = pkgs.writeShellScript "netbird-server-config" ''
     set -euo pipefail
     umask 077
@@ -65,9 +88,14 @@ let
           s: "--rawfile ${lib.replaceStrings [ "-" ] [ "_" ] s.name} \"$1\"/${s.name} "
         ) secrets
       } \
-      '.${
+      'def secret($path):
+        if test("\\S") then rtrimstr("\n") else error("the file for \($path) is empty") end;
+      .${
         lib.concatMapStrings (
-          s: " | setpath(${s.jqPath}; \$${lib.replaceStrings [ "-" ] [ "_" ] s.name} | rtrimstr(\"\\n\"))"
+          s:
+          " | setpath(${s.jqPath}; \$${
+             lib.replaceStrings [ "-" ] [ "_" ] s.name
+           } | secret(${builtins.toJSON s.path}))"
         ) secrets
       }' ${settingsFile} > "$2.tmp"
     mv "$2.tmp" "$2"
@@ -179,7 +207,8 @@ in
         `trustedHTTPProxies` and `trustedPeers`). netbird-server without
         these settings trusts 0.0.0.0/0 - every client could spoof its
         address in the activity log - hence a default of loopback, where a
-        proxy on the same host connects from.
+        proxy on the same host connects from. CIDRs only, a single address
+        as `/32` or `/128`: netbird-server ignores anything else.
       '';
     };
 
@@ -237,12 +266,12 @@ in
         Configuration values read from files at every start, by their path
         in the configuration (dot-separated). The files are loaded as
         systemd credentials, so they can stay readable by root only; one
-        trailing newline is dropped. The three in the example are the
-        secrets netbird-server has: the relay's credential signing key
-        (rotating it only makes peers fetch fresh relay credentials), the
-        store's encryption key for setup keys and tokens (losing it means
-        recreating them) and the IdP's cookie key (rotating it logs
-        everybody out of the dashboard).
+        trailing newline is dropped, an empty file stops the start. The
+        three in the example are the secrets netbird-server has: the relay's
+        credential signing key (rotating it only makes peers fetch fresh
+        relay credentials), the store's encryption key for setup keys and
+        tokens (losing it means recreating them) and the IdP's cookie key
+        (rotating it logs everybody out of the dashboard).
       '';
     };
 
@@ -310,6 +339,12 @@ in
       {
         assertion = cfg.configFile == null || cfg.secretFiles == { };
         message = "services.netbirdCombined: secretFiles only apply to the rendered configuration, not to configFile.";
+      }
+      {
+        assertion = cfg.configFile != null || badProxies == [ ];
+        message = "services.netbirdCombined: trustedProxies (settings.server.reverseProxy) must be CIDRs such as \"10.0.0.2/32\", netbird-server silently ignores anything else: ${
+          lib.concatMapStringsSep ", " (p: "\"${p}\"") badProxies
+        }.";
       }
       {
         assertion = !cfg.database.createLocally || postgres;

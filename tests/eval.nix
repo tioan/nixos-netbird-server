@@ -69,6 +69,26 @@ let
     };
   };
 
+  # The messages of the failed assertions with these trusted proxies, set
+  # through the option or directly in `settings`.
+  proxyErrors =
+    config:
+    map (a: a.message) (
+      lib.filter (a: !a.assertion && lib.hasInfix "trustedProxies" a.message)
+        (eval {
+          services.netbirdCombined = {
+            enable = true;
+            domain = "netbird.example.com";
+          }
+          // config;
+        }).assertions
+    );
+  rejected =
+    p:
+    lib.any (lib.hasInfix "\"${p}\"") (proxyErrors {
+      trustedProxies = [ p ];
+    });
+
   proxy = eval {
     services.netbirdProxy = {
       enable = true;
@@ -149,6 +169,35 @@ let
       && !(plainCombined.services.netbirdCombined.settings.server ? activityStore)
       && !(plainCombined.systemd.services.netbird-server.environment ? NB_SETUP_PAT_ENABLED)
       && !(plainCombined.services.postgresql.enable);
+    "combined: valid trusted proxies accepted" =
+      proxyErrors {
+        trustedProxies = [
+          "10.0.0.2/32"
+          "192.168.0.0/16"
+          "0.0.0.0/0"
+          "::1/128"
+          "2001:db8::/32"
+        ];
+      } == [ ];
+    "combined: trusted proxies netbird-server would drop are rejected" = lib.all rejected [
+      "10.0.0.2"
+      "10.0.0.256/32"
+      "10.0.0.2/33"
+      "10.0.0.02/32"
+      "10.0.0/24"
+      "::1"
+      "2001:db8::/129"
+      "2001:xyz::/32"
+      "proxy.example.com"
+      ""
+    ];
+    "combined: trusted proxies in settings are checked too" =
+      proxyErrors { settings.server.reverseProxy.trustedPeers = [ "10.0.0.2" ]; } != [ ];
+    "combined: trusted proxies ignored with a configFile" =
+      proxyErrors {
+        configFile = "/run/secrets/netbird.json";
+        trustedProxies = [ "10.0.0.2" ];
+      } == [ ];
     "proxy: environment and token credential" =
       proxyUnit.environment.NB_PROXY_ADDRESS == "127.0.0.1:8443"
       && proxyUnit.environment.NB_PROXY_ALLOW_INSECURE == "true"
