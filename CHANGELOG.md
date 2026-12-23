@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `services.netbirdCombined.secretFiles`: an empty file now stops the start. With an empty `server.store.encryptionKey` netbird-server generated a new key at every start, and what the old one had encrypted could not be read any more.
+- `services.netbirdCombined.trustedProxies`: entries that are not CIDRs (`10.0.0.2` instead of `10.0.0.2/32`) now fail the evaluation. netbird-server ignored them silently, and with none left it trusted `X-Forwarded-For` from every client.
+
+Both checks follow [NetworkBocian/nixos-netbird-combined](https://github.com/NetworkBocian/nixos-netbird-combined).
+
 ## v0.2.0 – 2026-12-15
 
 - Traefik part: new router `<name>-oauth2-meta` for the IdP's discovery document and signing keys (`/oauth2/.well-known/`, `/oauth2/keys`, priority 75), with its own middleware group `traefik.middlewares.discovery` (empty by default). netbird-server fetches the discovery document itself through the public name on every authentication-URL request of the reverse proxy, so a rate limit in `login` answered it with 429 and the proxy's login failed. Keep rate limits off `discovery`.

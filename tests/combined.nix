@@ -105,6 +105,18 @@ pkgs.testers.runNixOSTest {
         sqlite.fail("ls -d /run/netbird-server-admin.*")
         sqlite.succeed("curl -sf -o /tmp/metrics http://127.0.0.1:9090/metrics && grep -q '^# TYPE' /tmp/metrics")
 
+    with subtest("an empty secret file is refused, the old key still works"):
+        sqlite.succeed("cp -L /etc/netbird-test/store /root/store && rm /etc/netbird-test/store")
+        for content in ["", "\\n"]:
+            sqlite.succeed(f"printf '{content}' > /etc/netbird-test/store")
+            sqlite.fail("systemctl restart netbird-server.service")
+            sqlite.fail("netbird-server-admin token create --name refused")
+        sqlite.succeed("journalctl -b -u netbird-server.service | grep -q 'the file for server.store.encryptionKey is empty'")
+        sqlite.succeed("cp /root/store /etc/netbird-test/store")
+        sqlite.succeed("systemctl reset-failed netbird-server.service")
+        sqlite.systemctl("restart netbird-server.service")
+        up(sqlite)
+
     with subtest("postgres: local databases owned by the service user"):
         up(postgres)
         owners = postgres.succeed(

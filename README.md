@@ -61,7 +61,7 @@ The units use nixos-textfile-metrics' shared sandbox (`systemd.services.<name>.h
 }
 ```
 
-`settings` is upstream's [config.yaml](https://docs.netbird.io/selfhosted/maintenance/configuration-files) as Nix; the module fills `server.*` from its options (listen and exposed address, ports, data directory, issuer, redirect URIs, stores) and anything set in `settings` wins. `secretFiles` maps a dot-separated path in that configuration to a file: systemd hands the files to the unit as credentials (so they can stay root-only), and before each start the unit writes the finished configuration to `/run/netbird-server/config.json` (0700). With `configFile` you can bring a finished configuration instead.
+`settings` is upstream's [config.yaml](https://docs.netbird.io/selfhosted/maintenance/configuration-files) as Nix; the module fills `server.*` from its options (listen and exposed address, ports, data directory, issuer, redirect URIs, stores) and anything set in `settings` wins. `secretFiles` maps a dot-separated path in that configuration to a file: systemd hands the files to the unit as credentials (so they can stay root-only), and before each start the unit writes the finished configuration to `/run/netbird-server/config.json` (0700). An empty secret file stops the start: with an empty store key netbird-server would generate a new one every time, and what the old one encrypted could not be read any more. With `configFile` you can bring a finished configuration instead.
 
 The three secrets: `server.authSecret` signs relay credentials (rotating it only makes peers fetch new ones), `server.store.encryptionKey` encrypts setup keys and tokens at rest (lose it and they must be recreated; 32 random bytes, base64), `server.auth.sessionCookieEncryptionKey` encrypts the IdP's cookies (rotating it logs everyone out of the dashboard).
 
@@ -86,7 +86,7 @@ Geolocation: by default the server downloads the GeoLite databases from pkgs.net
 | `port`, `listenAddress` | `8080`, `"127.0.0.1"` | Main port (HTTP, gRPC, relay, IdP). netbird-server binds it on all addresses regardless, plus a legacy gRPC port 33073; the module opens neither |
 | `metricsPort`, `healthcheckPort` | `9090`, `9000` | |
 | `stunPorts`, `openFirewall` | `[ 3478 ]`, `false` | STUN cannot go through an HTTP proxy |
-| `trustedProxies` | `[ "127.0.0.1/32" ]` | Whose X-Forwarded-For counts; netbird-server without it trusts 0.0.0.0/0 |
+| `trustedProxies` | `[ "127.0.0.1/32" ]` | Whose X-Forwarded-For counts, as CIDRs (anything else fails the evaluation); netbird-server without it trusts 0.0.0.0/0 |
 | `store.engine` | `"sqlite"` | `"sqlite"` or `"postgres"` |
 | `database.createLocally`, `database.names` | `false`, `netbird`/`netbird_events`/`netbird_idp` | |
 | `secretFiles` | `{ }` | Config path → file |
