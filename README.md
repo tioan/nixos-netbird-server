@@ -24,7 +24,7 @@ The units use nixos-textfile-metrics' shared sandbox (`systemd.services.<name>.h
 ```nix
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
-  inputs.netbird-server.url = "github:tioan/nixos-netbird-server/v0.1.0";
+  inputs.netbird-server.url = "github:tioan/nixos-netbird-server/v0.3.0";
   inputs.netbird-server.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs =

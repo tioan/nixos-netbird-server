@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 – 2026-12-24
 
 - `services.netbirdCombined.secretFiles`: an empty file now stops the start. With an empty `server.store.encryptionKey` netbird-server generated a new key at every start, and what the old one had encrypted could not be read any more.
 - `services.netbirdCombined.trustedProxies`: entries that are not CIDRs (`10.0.0.2` instead of `10.0.0.2/32`) now fail the evaluation. netbird-server ignored them silently, and with none left it trusted `X-Forwarded-For` from every client.
